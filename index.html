@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minutes — 회의록 생성기</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Pretendard:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#F8F7F4;--surface:#FFFFFF;--surface2:#F2F0EC;
+  --border:#E4E0D8;--border-strong:#C8C3B8;
+  --text:#1C1A16;--text2:#6B6560;--text3:#A09A92;
+  --accent:#1C1A16;
+  --green:#1A5C3A;--green-bg:#EAF5EF;
+  --amber:#7C4A0A;--amber-bg:#FEF5E7;
+  --blue:#1A3A6B;--blue-bg:#EEF3FC;
+  --red:#7C1A1A;--red-bg:#FCF0F0;
+  --r:6px;--r-lg:12px;
+  --sh:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --sh-md:0 4px 20px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04);
+}
+html{font-size:15px}
+body{font-family:'Pretendard','Apple SD Gothic Neo',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.6}
+
+/* ── 헤더 ── */
+header{background:var(--accent);padding:0 32px;height:52px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200}
+.logo{display:flex;align-items:center;gap:10px;color:white}
+.logo-wordmark{font-family:'Instrument Serif',serif;font-size:18px;letter-spacing:-0.01em}
+.logo-dot{width:6px;height:6px;border-radius:50%;background:#E8C87A;margin-top:1px}
+.header-badge{font-size:11px;font-weight:500;padding:3px 10px;border-radius:20px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.7);letter-spacing:.04em}
+
+/* ── 레이아웃 ── */
+.app-wrap{display:grid;grid-template-columns:420px 1fr;min-height:calc(100vh - 52px)}
+.panel-left{background:var(--surface);border-right:1px solid var(--border);height:calc(100vh - 52px);position:sticky;top:52px;display:flex;flex-direction:column}
+.panel-scroll{flex:1;overflow-y:auto}
+.panel-cta{padding:16px 24px;border-top:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.panel-right{padding:32px;overflow-y:auto;background:var(--bg)}
+.panel-section{padding:20px 24px 0}
+.panel-section:last-child{padding-bottom:24px}
+.divider{height:1px;background:var(--border);margin:16px 24px}
+
+.section-label{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* ── 필드 ── */
+.field{margin-bottom:12px}
+.field label{font-size:12px;font-weight:500;color:var(--text2);display:block;margin-bottom:4px}
+.field input,.field select{
+  width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:var(--r);
+  font-family:'Pretendard',sans-serif;font-size:13px;color:var(--text);background:var(--bg);
+  outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(28,26,22,.07);background:var(--surface)}
+.field input::placeholder{color:var(--text3)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ── 아젠다 칩 ── */
+.agenda-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.agenda-chip{
+  padding:5px 12px;border:1px solid var(--border);border-radius:20px;
+  font-size:12px;font-weight:500;color:var(--text2);background:var(--surface);
+  cursor:pointer;transition:all .15s;user-select:none;
+}
+.agenda-chip:hover{border-color:var(--border-strong);color:var(--text)}
+.agenda-chip.selected{background:var(--accent);color:white;border-color:var(--accent)}
+.agenda-chip-del{
+  display:inline-flex;align-items:center;
+  margin-left:4px;font-size:13px;line-height:1;
+  opacity:.6;transition:opacity .12s;cursor:pointer;vertical-align:middle;
+}
+.agenda-chip-del:hover{opacity:1}
+.agenda-custom-wrap{display:flex;gap:6px;margin-top:6px}
+.agenda-custom-input{
+  flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);
+  font-family:'Pretendard',sans-serif;font-size:12px;color:var(--text);background:var(--bg);
+  outline:none;transition:border-color .15s;
+}
+.agenda-custom-input:focus{border-color:var(--accent);background:var(--surface)}
+.agenda-custom-input::placeholder{color:var(--text3)}
+
+/* ── 참석자 ── */
+.attendee-add-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px}
+.attendee-add-row input{padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-family:'Pretendard',sans-serif;font-size:12px;color:var(--text);background:var(--bg);outline:none;transition:border-color .15s}
+.attendee-add-row input:focus{border-color:var(--accent);background:var(--surface)}
+.attendee-add-row input::placeholder{color:var(--text3)}
+
+/* 팀 자동완성 드롭다운 */
+.team-autocomplete-wrap{position:relative}
+.team-autocomplete-list{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--r);
+  box-shadow:var(--sh-md);
+  z-index:100;
+  overflow:hidden;
+  display:none;
+}
+.team-autocomplete-list.show{display:block}
+.team-ac-item{
+  padding:8px 12px;
+  font-size:12px;font-weight:500;
+  color:var(--text);
+  cursor:pointer;
+  transition:background .1s;
+  display:flex;align-items:center;gap:8px;
+}
+.team-ac-item:hover,.team-ac-item.focused{background:var(--surface2)}
+.team-ac-item .ac-match{color:var(--accent);font-weight:700}
+.team-ac-count{font-size:11px;color:var(--text3);margin-left:auto}
+
+/* 팀 정렬 뷰 */
+.team-group{margin-bottom:10px}
+.team-group-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:5px;padding-left:2px}
+.attendee-tags{
+  display:flex;flex-wrap:wrap;gap:5px;
+  min-height:28px;
+  padding:4px;margin:-4px;
+  border-radius:var(--r);
+  border:1.5px dashed transparent;
+  transition:all .15s;
+}
+.attendee-tags.drag-over{
+  border-color:var(--accent);
+  background:rgba(28,26,22,.04);
+}
+.attendee-tag{
+  display:flex;align-items:center;gap:5px;padding:4px 10px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:20px;
+  font-size:12px;font-weight:500;color:var(--text);
+  cursor:grab;
+  transition:all .15s;
+  user-select:none;
+}
+.attendee-tag:active{cursor:grabbing}
+.attendee-tag.dragging{
+  opacity:.35;
+  transform:scale(.95);
+}
+.attendee-tag .team-label{color:var(--text3);font-weight:400}
+.attendee-tag button{background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;line-height:1;padding:0;transition:color .12s}
+.attendee-tag button:hover{color:var(--red)}
+.drag-hint{font-size:10px;color:var(--text3);margin-top:2px;display:flex;align-items:center;gap:4px}
+
+/* ── 버튼 ── */
+.btn-sm{padding:7px 12px;background:var(--accent);color:white;border:none;border-radius:var(--r);font-family:'Pretendard',sans-serif;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;transition:opacity .15s}
+.btn-sm:hover{opacity:.8}
+.btn-sm.outline{background:transparent;color:var(--text2);border:1px solid var(--border)}
+.btn-sm.outline:hover{border-color:var(--border-strong);color:var(--text);opacity:1}
+
+/* ── 녹취록 ── */
+.transcript-tabs{display:flex;gap:2px;background:var(--surface2);border-radius:8px;padding:3px;margin-bottom:10px}
+.transcript-tab{flex:1;padding:6px 10px;border:none;background:none;font-family:'Pretendard',sans-serif;font-size:12px;font-weight:500;color:var(--text2);border-radius:6px;cursor:pointer;transition:all .15s;text-align:center}
+.transcript-tab.active{background:var(--surface);color:var(--text);box-shadow:var(--sh)}
+
+.transcript-panel{display:none}
+.transcript-panel.active{display:block}
+
+.transcript-area{
+  width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);
+  font-family:'Pretendard',sans-serif;font-size:12.5px;line-height:1.75;color:var(--text);
+  background:var(--bg);min-height:140px;max-height:200px;overflow-y:auto;resize:vertical;
+  outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.transcript-area:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(28,26,22,.07);background:var(--surface)}
+.char-count{font-size:11px;color:var(--text3);text-align:right;margin-top:4px}
+
+/* 음성 업로드 영역 */
+.voice-upload-area{
+  border:1.5px dashed var(--border);border-radius:var(--r-lg);
+  padding:24px 16px;text-align:center;cursor:pointer;
+  transition:all .15s;background:var(--bg);
+}
+.voice-upload-area:hover{border-color:var(--border-strong);background:var(--surface)}
+.voice-upload-area.dragover{border-color:var(--accent);background:var(--surface2)}
+.voice-upload-icon{font-size:28px;margin-bottom:8px}
+.voice-upload-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px}
+.voice-upload-sub{font-size:11px;color:var(--text3)}
+.voice-file-info{
+  display:none;margin-top:12px;padding:10px 12px;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  font-size:12px;color:var(--text2);display:none;align-items:center;gap:8px;
+}
+.voice-converting{display:none;margin-top:10px;align-items:center;gap:8px;font-size:12px;color:var(--text2)}
+.mini-spinner{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── 생성 버튼 ── */
+.btn-generate{
+  width:100%;padding:13px;background:var(--accent);color:white;border:none;border-radius:var(--r);
+  font-family:'Instrument Serif',serif;font-size:16px;letter-spacing:-.01em;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
+  transition:opacity .15s,transform .1s;margin-top:4px;
+}
+.btn-generate:hover{opacity:.85}
+.btn-generate:active{transform:scale(.99)}
+.btn-generate:disabled{opacity:.35;cursor:not-allowed}
+
+/* ── 빈 상태 / 로딩 ── */
+.empty-state{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--text3);padding:60px 40px}
+.empty-icon{width:64px;height:64px;border:1.5px dashed var(--border-strong);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:20px}
+.empty-state h3{font-size:16px;font-weight:500;color:var(--text2);margin-bottom:6px}
+.empty-state p{font-size:13px;line-height:1.7;max-width:280px}
+.loading-overlay{display:none;height:100%;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.loading-ring{width:40px;height:40px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+.loading-text{font-size:14px;color:var(--text2);font-weight:500}
+.loading-sub{font-size:12px;color:var(--text3)}
+
+/* ── 결과 ── */
+#resultArea{display:none}
+.result-header{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:24px 28px;margin-bottom:16px;box-shadow:var(--sh)}
+.result-title{font-family:'Instrument Serif',serif;font-size:26px;letter-spacing:-.02em;margin-bottom:12px}
+.result-meta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.meta-item{padding:9px 12px;background:var(--bg);border-radius:var(--r);border:1px solid var(--border)}
+.meta-item-label{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:3px}
+.meta-item-value{font-size:13px;font-weight:500;color:var(--text)}
+.attendee-result-group{margin-bottom:8px}
+.attendee-result-team{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:5px}
+.attendee-result-chips{display:flex;flex-wrap:wrap;gap:4px}
+.attendee-chip-result{font-size:12px;font-weight:500;padding:3px 10px;background:var(--accent);color:white;border-radius:20px}
+
+.action-bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.btn-action{display:flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);font-family:'Pretendard',sans-serif;font-size:12px;font-weight:500;color:var(--text2);cursor:pointer;transition:all .12s}
+.btn-action:hover{border-color:var(--border-strong);color:var(--text);background:var(--surface2)}
+.btn-action.primary{background:var(--accent);color:white;border-color:var(--accent)}
+.btn-action.primary:hover{opacity:.85}
+
+/* ── 섹션 카드 ── */
+.section-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);margin-bottom:14px;box-shadow:var(--sh);overflow:hidden}
+.section-card-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;transition:background .12s}
+.section-card-header:hover{background:var(--bg)}
+.section-card-title{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.section-icon{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.section-count{font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;margin-left:2px}
+.section-toggle{font-size:12px;color:var(--text3);transition:transform .2s}
+.section-toggle.open{transform:rotate(180deg)}
+.section-card-body{padding:10px 16px 14px}
+
+/* ── 항목 ── */
+.item-row{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:var(--r);border:1px solid transparent;margin-bottom:5px;transition:all .12s;background:var(--bg)}
+.item-row:hover{border-color:var(--border);background:var(--surface)}
+.item-left{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.item-content{font-size:13px;line-height:1.6;color:var(--text);outline:none;border-radius:3px;padding:1px 2px;transition:background .12s}
+.item-content[contenteditable="true"]:hover{background:rgba(0,0,0,.03)}
+.item-content[contenteditable="true"]:focus{background:rgba(0,0,0,.04);box-shadow:0 0 0 2px rgba(28,26,22,.08)}
+.item-content:empty::before{content:attr(data-placeholder);color:var(--text3)}
+.item-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.assignee-select{font-family:'Pretendard',sans-serif;font-size:11px;font-weight:500;padding:3px 22px 3px 8px;border:1px solid var(--border);border-radius:20px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23A09A92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center;appearance:none;color:var(--text2);cursor:pointer;outline:none;transition:border-color .12s}
+.assignee-select:focus{border-color:var(--accent)}
+.priority-select{font-family:'Pretendard',sans-serif;font-size:11px;font-weight:500;padding:3px 22px 3px 8px;border:1px solid var(--border);border-radius:20px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23A09A92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center;appearance:none;cursor:pointer;outline:none;border-radius:20px}
+.p-high{background:var(--red-bg);color:var(--red);border-color:#FECACA}
+.p-mid{background:var(--amber-bg);color:var(--amber);border-color:#F5D08A}
+.p-low{background:var(--blue-bg);color:var(--blue);border-color:#B8CFEE}
+.due-input{font-family:'Pretendard',sans-serif;font-size:11px;color:var(--text2);padding:3px 8px;border:1px solid var(--border);border-radius:20px;background:var(--surface);outline:none}
+.due-input:focus{border-color:var(--accent)}
+
+/* D-day 배지 */
+.dday-badge{
+  font-size:11px;font-weight:700;
+  padding:2px 8px;border-radius:20px;
+  letter-spacing:.02em;flex-shrink:0;
+  font-family:'Pretendard',sans-serif;
+}
+.dday-normal{background:var(--blue-bg);color:var(--blue)}
+.dday-soon{background:var(--amber-bg);color:var(--amber)}
+.dday-today{background:var(--green-bg);color:var(--green)}
+.dday-over{background:var(--red-bg);color:var(--red)}
+.dday-tbd{background:var(--surface2);color:var(--text3);border:1px solid var(--border);display:inline-flex;align-items:center;gap:4px}
+.dday-tbd-x{
+  cursor:pointer;font-size:13px;line-height:1;
+  opacity:.6;transition:opacity .12s;
+  margin-left:1px;
+}
+.dday-tbd-x:hover{opacity:1}
+
+/* 미정 버튼 */
+.due-tbd-btn{
+  font-family:'Pretendard',sans-serif;
+  font-size:11px;font-weight:500;
+  padding:2px 9px;
+  border:1px dashed var(--border);
+  border-radius:20px;
+  background:none;color:var(--text3);
+  cursor:pointer;transition:all .15s;
+}
+.due-tbd-btn:hover{border-color:var(--border-strong);color:var(--text2)}
+.due-tbd-btn.active{border-style:dashed}
+.assignee-chips-row{display:flex;flex-wrap:wrap;gap:4px}
+.asgn-chip{font-size:11px;font-weight:500;padding:2px 8px;border-radius:20px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);display:flex;align-items:center;gap:3px}
+.asgn-chip .rm{cursor:pointer;color:var(--text3);font-size:12px;transition:color .12s}
+.asgn-chip .rm:hover{color:var(--red)}
+
+.item-actions{display:flex;gap:3px;opacity:0;transition:opacity .12s;flex-shrink:0;margin-top:2px}
+.item-row:hover .item-actions{opacity:1}
+.item-action-btn{width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:none;background:none;color:var(--text3);font-size:13px;cursor:pointer;border-radius:4px;transition:all .12s}
+.item-action-btn:hover{background:var(--surface2);color:var(--text)}
+.item-action-btn.danger:hover{background:var(--red-bg);color:var(--red)}
+.add-item-btn{display:flex;align-items:center;gap:6px;width:100%;padding:7px 10px;border:1.5px dashed var(--border);border-radius:var(--r);background:none;font-family:'Pretendard',sans-serif;font-size:12px;font-weight:500;color:var(--text3);cursor:pointer;margin-top:6px;transition:all .12s}
+.add-item-btn:hover{border-color:var(--border-strong);color:var(--text2);background:var(--bg)}
+
+/* ── TO-DO 정렬 ── */
+.sort-btn-group{display:flex;gap:2px;background:var(--surface2);border-radius:6px;padding:2px}
+.sort-btn{
+  padding:4px 9px;border:none;background:none;
+  font-family:'Pretendard',sans-serif;
+  font-size:11px;font-weight:500;color:var(--text3);
+  border-radius:4px;cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.sort-btn:hover{color:var(--text2)}
+.sort-btn.active{background:var(--surface);color:var(--text);box-shadow:var(--sh)}
+
+/* ── 기타 담당자 인라인 입력 ── */
+.custom-assignee-wrap{
+  display:none;align-items:center;gap:5px;
+  padding:3px 6px;
+  border:1px solid var(--accent);
+  border-radius:20px;
+  background:var(--surface);
+}
+.custom-assignee-wrap.show{display:flex}
+.custom-assignee-input{
+  border:none;outline:none;background:none;
+  font-family:'Pretendard',sans-serif;
+  font-size:11px;color:var(--text);
+  width:80px;
+}
+.custom-assignee-input::placeholder{color:var(--text3)}
+.custom-assignee-confirm{
+  background:var(--accent);color:white;border:none;
+  border-radius:10px;padding:1px 7px;
+  font-size:11px;cursor:pointer;font-family:'Pretendard',sans-serif;
+}
+.custom-assignee-cancel{
+  background:none;border:none;color:var(--text3);
+  cursor:pointer;font-size:13px;line-height:1;padding:0;
+}
+
+/* ── 참석자별 뷰 ── */
+.person-view{margin-bottom:16px}
+.person-view-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:12px;
+}
+.person-card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--r-lg);
+  overflow:hidden;
+  box-shadow:var(--sh);
+  transition:box-shadow .15s;
+}
+.person-card:hover{box-shadow:var(--sh-md)}
+.person-card-header{
+  padding:12px 14px 10px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:8px;
+}
+.person-avatar{
+  width:28px;height:28px;border-radius:50%;
+  background:var(--accent);color:white;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;flex-shrink:0;
+}
+.person-name{font-size:13px;font-weight:600;color:var(--text)}
+.person-team{font-size:11px;color:var(--text3);margin-top:1px}
+.person-card-body{padding:10px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.person-item{
+  display:flex;align-items:flex-start;gap:6px;
+  font-size:12px;line-height:1.55;
+}
+.person-item-dot{
+  width:5px;height:5px;border-radius:50%;
+  flex-shrink:0;margin-top:5px;
+}
+.person-item-text{color:var(--text2);flex:1}
+.person-item-type{
+  font-size:10px;font-weight:600;
+  padding:1px 6px;border-radius:10px;
+  flex-shrink:0;margin-top:2px;
+}
+.person-empty{font-size:12px;color:var(--text3);padding:4px 0}
+.person-view-toggle{
+  display:flex;align-items:center;gap:6px;
+  padding:10px 14px;
+  background:var(--surface2);
+  border:1px solid var(--border);
+  border-radius:var(--r);
+  font-size:12px;font-weight:500;color:var(--text2);
+  cursor:pointer;width:100%;
+  transition:all .15s;margin-bottom:16px;
+}
+.person-view-toggle:hover{border-color:var(--border-strong);color:var(--text)}
+.person-view-toggle .toggle-arrow{margin-left:auto;transition:transform .2s;font-size:11px}
+.person-view-toggle.open .toggle-arrow{transform:rotate(180deg)}
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--accent);color:white;padding:10px 20px;border-radius:var(--r);font-size:13px;font-weight:500;opacity:0;transition:all .25s;pointer-events:none;z-index:1000;white-space:nowrap;box-shadow:var(--sh-md)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:820px){
+  .app-wrap{grid-template-columns:1fr}
+  .panel-left{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <span class="logo-wordmark">Minutes</span>
+  </div>
+  <span class="header-badge">AI 회의록 생성기</span>
+</header>
+
+<div class="app-wrap">
+
+  <!-- ══ 좌측 입력 패널 ══ -->
+  <div class="panel-left">
+  <div class="panel-scroll">
+
+    <!-- 1. 기본 정보 -->
+    <div class="panel-section" style="padding-top:22px">
+      <div class="section-label">기본 정보</div>
+
+      <!-- 1) 회의 타이틀 -->
+      <div class="field">
+        <label>회의 타이틀 *</label>
+        <input type="text" id="meetingTitle" placeholder="예: 2025 리브랜딩 킥오프 회의">
+      </div>
+
+      <!-- 2) 아젠다 -->
+      <div class="field">
+        <label>아젠다</label>
+        <div class="agenda-chips" id="agendaChips">
+          <span class="agenda-chip" onclick="toggleAgenda(this)">프로젝트 방향성 논의</span>
+          <span class="agenda-chip" onclick="toggleAgenda(this)">일정 및 마일스톤 확정</span>
+          <span class="agenda-chip" onclick="toggleAgenda(this)">역할 분담 및 담당자 지정</span>
+          <span class="agenda-chip" onclick="toggleAgenda(this)">이슈 및 리스크 공유</span>
+          <span class="agenda-chip" onclick="toggleAgenda(this)">산출물 검토 및 피드백</span>
+          <span class="agenda-chip" id="agendaDirectBtn" onclick="showAgendaInput()">＋ 직접입력</span>
+        </div>
+        <div class="agenda-custom-wrap" id="agendaCustomWrap" style="display:none">
+          <input class="agenda-custom-input" id="agendaCustom" placeholder="아젠다 입력 후 추가" onkeyup="handleAgendaKey(event)">
+          <button class="btn-sm outline" onclick="addCustomAgenda()">추가</button>
+        </div>
+      </div>
+
+      <!-- 3) 날짜 + 장소 -->
+      <div class="row2">
+        <div class="field">
+          <label>회의 날짜 *</label>
+          <input type="date" id="meetingDate">
+        </div>
+        <div class="field">
+          <label>회의 장소</label>
+          <input type="text" id="meetingPlace" placeholder="예: 3층 회의실 A">
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- 2. 참석자 -->
+    <div class="panel-section">
+      <div class="section-label">참석자</div>
+
+      <div class="attendee-add-row">
+        <div class="team-autocomplete-wrap">
+          <input type="text" id="attendeeTeam" placeholder="소속(팀)" autocomplete="off"
+            oninput="onTeamInput(this)"
+            onkeyup="onTeamKeyup(event)"
+            onblur="hideTeamAC()">
+          <div class="team-autocomplete-list" id="teamACList"></div>
+        </div>
+        <input type="text" id="attendeeName" placeholder="이름"
+          onkeyup="if(!event.isComposing&&event.key==='Enter'){event.preventDefault();addAttendee()}">
+        <button class="btn-sm" onclick="addAttendee()">추가</button>
+      </div>
+
+      <div id="attendeeGroupList"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- 3. 녹취록 -->
+    <div class="panel-section">
+      <div class="section-label">녹취록</div>
+
+      <div class="transcript-tabs">
+        <button class="transcript-tab active" onclick="switchTranscriptTab('voice', this)">🎙 음성 파일</button>
+        <button class="transcript-tab" onclick="switchTranscriptTab('text', this)">✏️ 직접 입력</button>
+      </div>
+
+      <!-- 음성 탭 (기본 활성) -->
+      <div class="transcript-panel active" id="panel-voice">
+        <div class="voice-upload-area" id="voiceDropArea"
+          onclick="document.getElementById('voiceFileInput').click()"
+          ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+          <div class="voice-upload-icon">🎙</div>
+          <div class="voice-upload-title">음성 파일을 올려주세요</div>
+          <div class="voice-upload-sub">MP3, MP4, WAV, M4A, WEBM 지원<br>클릭하거나 파일을 드래그하세요</div>
+        </div>
+        <input type="file" id="voiceFileInput" accept=".mp3,.mp4,.wav,.m4a,.webm,audio/*" style="display:none" onchange="handleVoiceFile(event)">
+
+        <div class="voice-file-info" id="voiceFileInfo">
+          <span>🎵</span>
+          <span id="voiceFileName" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+          <button class="btn-sm outline" style="font-size:11px;padding:4px 8px" onclick="clearVoiceFile()">✕</button>
+        </div>
+
+        <div class="voice-converting" id="voiceConverting">
+          <div class="mini-spinner"></div>
+          <span id="voiceConvertMsg">음성을 텍스트로 변환하는 중...</span>
+        </div>
+
+        <div id="voiceResultWrap" style="display:none;margin-top:10px">
+          <div style="font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px">변환된 텍스트</div>
+          <div class="transcript-area" id="voiceResultText" contenteditable="true" style="min-height:100px;max-height:160px"></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">내용을 수정한 후 회의록을 생성하세요</div>
+        </div>
+      </div>
+
+      <!-- 직접입력 탭 -->
+      <div class="transcript-panel" id="panel-text">
+        <div
+          class="transcript-area"
+          id="transcript"
+          contenteditable="true"
+          data-placeholder="회의 녹취록 또는 메모를 여기에 붙여넣으세요.&#10;&#10;예) 김팀장: 이번 프로젝트 일정 어떻게 생각해요?&#10;이대리: 3주면 가능할 것 같습니다.&#10;박과장: 디자인 리뷰는 2주차에 잡으면 좋겠어요."
+          oninput="updateCharCount()"
+        ></div>
+        <div class="char-count" id="charCount">0자</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+  </div><!-- /panel-scroll -->
+
+  <!-- 하단 고정 CTA -->
+  <div class="panel-cta">
+    <button class="btn-generate" id="generateBtn" onclick="generate()">
+      <span>✦</span><span>회의록 생성하기</span>
+    </button>
+    <div style="text-align:center;margin-top:8px">
+      <button onclick="clearSavedData()" style="background:none;border:none;font-size:11px;color:var(--text3);cursor:pointer;font-family:'Pretendard',sans-serif;text-decoration:underline;text-underline-offset:2px">
+        저장된 입력 초기화
+      </button>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- ══ 우측 결과 패널 ══ -->
+  <div class="panel-right">
+
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">✦</div>
+      <h3>회의록이 여기에 나타나요</h3>
+      <p>왼쪽에 기본 정보와 녹취록을 입력하고<br>생성 버튼을 눌러주세요</p>
+    </div>
+
+    <div class="loading-overlay" id="loadingArea">
+      <div class="loading-ring"></div>
+      <div class="loading-text">회의록을 작성하는 중이에요</div>
+      <div class="loading-sub">녹취록을 분석하고 정리하고 있어요...</div>
+    </div>
+
+    <div id="resultArea">
+      <div class="result-header" id="resultHeader"></div>
+
+      <!-- 참석자별 뷰 -->
+      <button class="person-view-toggle" id="personViewToggle" onclick="togglePersonView()">
+        👥 참석자별 할 일 보기
+        <span class="toggle-arrow">▾</span>
+      </button>
+      <div class="person-view" id="personView" style="display:none">
+        <div class="person-view-grid" id="personViewGrid"></div>
+      </div>
+
+      <!-- 확정된 사항 -->
+      <div class="section-card">
+        <div class="section-card-header" onclick="toggleSection('confirmed')">
+          <div class="section-card-title">
+            <div class="section-icon" style="background:var(--green-bg)">✅</div>
+            <span>확정된 사항</span>
+            <span class="section-count" id="count-confirmed" style="background:var(--green-bg);color:var(--green)">0</span>
+          </div>
+          <span class="section-toggle open" id="toggle-confirmed">▾</span>
+        </div>
+        <div class="section-card-body" id="body-confirmed">
+          <div id="items-confirmed"></div>
+          <button class="add-item-btn" onclick="addItem('confirmed')">+ 항목 추가</button>
+        </div>
+      </div>
+
+      <!-- TO-DO -->
+      <div class="section-card">
+        <div class="section-card-header" onclick="toggleSection('todo')">
+          <div class="section-card-title">
+            <div class="section-icon" style="background:var(--amber-bg)">📌</div>
+            <span>해야할 사항 (TO-DO)</span>
+            <span class="section-count" id="count-todo" style="background:var(--amber-bg);color:var(--amber)">0</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px" onclick="event.stopPropagation()">
+            <div class="sort-btn-group">
+              <button class="sort-btn active" id="sort-btn-date" onclick="setTodoSort('date')">📅 일정순</button>
+              <button class="sort-btn" id="sort-btn-priority" onclick="setTodoSort('priority')">🔴 우선순위순</button>
+            </div>
+            <span class="section-toggle open" id="toggle-todo">▾</span>
+          </div>
+        </div>
+        <div class="section-card-body" id="body-todo">
+          <div id="items-todo"></div>
+          <button class="add-item-btn" onclick="addItem('todo')">+ 항목 추가</button>
+        </div>
+      </div>
+
+      <!-- 추가 논의 필요 -->
+      <div class="section-card">
+        <div class="section-card-header" onclick="toggleSection('pending')">
+          <div class="section-card-title">
+            <div class="section-icon" style="background:var(--blue-bg)">💬</div>
+            <span>추가 논의 필요</span>
+            <span class="section-count" id="count-pending" style="background:var(--blue-bg);color:var(--blue)">0</span>
+          </div>
+          <span class="section-toggle open" id="toggle-pending">▾</span>
+        </div>
+        <div class="section-card-body" id="body-pending">
+          <div id="items-pending"></div>
+          <button class="add-item-btn" onclick="addItem('pending')">+ 항목 추가</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── 상태 ───────────────────────────────────────────
+let attendees = []; // [{team, name}]
+let minutesData = { confirmed:[], todo:[], pending:[] };
+let currentVoiceText = '';
+let saveTimer = null;
+
+// ── 자동 저장 ──────────────────────────────────────
+const SAVE_KEY = 'minutes_draft';
+
+function saveToLocal() {
+  try {
+    const data = {
+      title:    document.getElementById('meetingTitle').value,
+      date:     document.getElementById('meetingDate').value,
+      place:    document.getElementById('meetingPlace').value,
+      transcript: document.getElementById('transcript').innerText,
+      attendees,
+      agendas: [...document.querySelectorAll('.agenda-chip:not(#agendaDirectBtn)')].map(c => ({
+        text: c.querySelector('.agenda-chip-text')?.textContent || c.textContent,
+        selected: c.classList.contains('selected'),
+        custom: c.dataset.custom === 'true',
+      })),
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch(e) {}
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveToLocal, 600);
+}
+
+function clearSavedData() {
+  localStorage.removeItem(SAVE_KEY);
+  location.reload();
+}
+
+// ── 저장 이벤트 연결 (DOMContentLoaded 후) ──────────
+document.addEventListener('DOMContentLoaded', () => {
+  ['meetingTitle','meetingDate','meetingPlace'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', scheduleSave);
+    document.getElementById(id)?.addEventListener('change', scheduleSave);
+  });
+  document.getElementById('transcript')?.addEventListener('input', scheduleSave);
+  document.getElementById('agendaChips')?.addEventListener('click', scheduleSave);
+
+  // localStorage 데이터 있으면 복원
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) {
+    try {
+      applyData(JSON.parse(raw));
+      showToast('✦ 이전 작업 내용을 불러왔어요');
+    } catch(e) {}
+  }
+});
+
+document.getElementById('meetingDate').value = new Date().toISOString().split('T')[0];
+
+// ── 아젠다 ─────────────────────────────────────────
+function toggleAgenda(el) { el.classList.toggle('selected'); }
+
+function showAgendaInput() {
+  const wrap = document.getElementById('agendaCustomWrap');
+  const btn = document.getElementById('agendaDirectBtn');
+  wrap.style.display = 'flex';
+  btn.style.display = 'none';
+  document.getElementById('agendaCustom').focus();
+}
+
+function handleAgendaKey(e) {
+  if (e.isComposing) return; // 한글 조합 중이면 무시
+  if (e.key === 'Enter') addCustomAgenda();
+  if (e.key === 'Escape') hideAgendaInput();
+}
+
+function hideAgendaInput() {
+  document.getElementById('agendaCustomWrap').style.display = 'none';
+  document.getElementById('agendaDirectBtn').style.display = '';
+  document.getElementById('agendaCustom').value = '';
+}
+
+function addCustomAgenda() {
+  const input = document.getElementById('agendaCustom');
+  const val = input.value.trim();
+  if (!val) { hideAgendaInput(); return; }
+  // IME 중복 방지: 이미 같은 텍스트 칩이 있으면 추가 안 함
+  const exists = [...document.querySelectorAll('.agenda-chip:not(#agendaDirectBtn)')].some(c => c.dataset.custom !== 'true' ? c.textContent === val : c.querySelector('.agenda-chip-text')?.textContent === val);
+  if (exists) { input.value = ''; hideAgendaInput(); return; }
+  const chip = document.createElement('span');
+  chip.className = 'agenda-chip selected';
+  chip.dataset.custom = 'true';
+  chip.innerHTML = `<span class="agenda-chip-text">${val}</span><span class="agenda-chip-del" onclick="event.stopPropagation();this.parentElement.remove()">×</span>`;
+  chip.onclick = function(){ this.classList.toggle('selected'); };
+  const directBtn = document.getElementById('agendaDirectBtn');
+  document.getElementById('agendaChips').insertBefore(chip, directBtn);
+  input.value = '';
+  hideAgendaInput();
+}
+
+function getSelectedAgendas() {
+  return [...document.querySelectorAll('.agenda-chip.selected:not(#agendaDirectBtn)')].map(c => {
+    const textEl = c.querySelector('.agenda-chip-text');
+    return textEl ? textEl.textContent : c.textContent;
+  }).join(', ');
+}
+
+// ── 팀 자동완성 ────────────────────────────────────
+let acFocusIdx = -1;
+
+function getTeamList() {
+  // 현재 등록된 팀 목록 (중복 제거, 정렬)
+  return [...new Set(attendees.map(a => a.team).filter(t => t !== '미지정'))].sort((a,b) => a.localeCompare(b,'ko'));
+}
+
+function onTeamInput(input) {
+  const val = input.value.trim();
+  acFocusIdx = -1;
+  if (!val) { hideTeamAC(); return; }
+  const teams = getTeamList().filter(t => t.toLowerCase().includes(val.toLowerCase()));
+  if (!teams.length) { hideTeamAC(); return; }
+  renderTeamAC(teams, val);
+}
+
+function renderTeamAC(teams, query) {
+  const list = document.getElementById('teamACList');
+  list.innerHTML = teams.map((t, i) => {
+    // 매칭 부분 하이라이트
+    const idx = t.toLowerCase().indexOf(query.toLowerCase());
+    const highlighted = idx >= 0
+      ? t.slice(0, idx) + `<span class="ac-match">${t.slice(idx, idx + query.length)}</span>` + t.slice(idx + query.length)
+      : t;
+    const count = attendees.filter(a => a.team === t).length;
+    return `<div class="team-ac-item" data-idx="${i}" data-team="${t}"
+      onmousedown="selectTeamAC('${t}')"
+      onmouseenter="setACFocus(${i})">
+      ${highlighted}
+      <span class="team-ac-count">${count}명</span>
+    </div>`;
+  }).join('');
+  list.classList.add('show');
+}
+
+function onTeamKeyup(e) {
+  if (e.isComposing) return;
+  const list = document.getElementById('teamACList');
+  const items = list.querySelectorAll('.team-ac-item');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    acFocusIdx = Math.min(acFocusIdx + 1, items.length - 1);
+    updateACFocus(items);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    acFocusIdx = Math.max(acFocusIdx - 1, -1);
+    updateACFocus(items);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (acFocusIdx >= 0 && items[acFocusIdx]) {
+      selectTeamAC(items[acFocusIdx].dataset.team);
+    } else {
+      document.getElementById('attendeeName').focus();
+      hideTeamAC();
+    }
+  } else if (e.key === 'Escape') {
+    hideTeamAC();
+  }
+}
+
+function updateACFocus(items) {
+  items.forEach((el, i) => el.classList.toggle('focused', i === acFocusIdx));
+}
+
+function setACFocus(idx) {
+  acFocusIdx = idx;
+  updateACFocus(document.getElementById('teamACList').querySelectorAll('.team-ac-item'));
+}
+
+function selectTeamAC(team) {
+  document.getElementById('attendeeTeam').value = team;
+  hideTeamAC();
+  setTimeout(() => document.getElementById('attendeeName').focus(), 0);
+}
+
+function hideTeamAC() {
+  // blur 시 mousedown 이벤트보다 늦게 실행되도록 약간 딜레이
+  setTimeout(() => {
+    document.getElementById('teamACList').classList.remove('show');
+    acFocusIdx = -1;
+  }, 150);
+}
+
+// ── 참석자 ─────────────────────────────────────────
+function addAttendee() {
+  const teamEl = document.getElementById('attendeeTeam');
+  const nameEl = document.getElementById('attendeeName');
+  const team = teamEl.value.trim();
+  const name = nameEl.value.trim();
+  if (!name) { nameEl.focus(); return; }
+  if (attendees.some(a => a.name === name && a.team === (team||'미지정'))) {
+    showToast('이미 추가된 참석자예요'); return;
+  }
+  attendees.push({ team: team || '미지정', name });
+  teamEl.value = '';
+  nameEl.value = '';
+  renderAttendees();
+  saveToLocal();
+  nameEl.focus();
+}
+function removeAttendee(index) {
+  attendees.splice(index, 1);
+  renderAttendees();
+  saveToLocal();
+}
+function renderAttendees() {
+  const groups = {};
+  attendees.forEach((a, i) => {
+    if (!groups[a.team]) groups[a.team] = [];
+    groups[a.team].push({ ...a, index: i });
+  });
+  const sorted = Object.keys(groups).sort((a,b) => a==='미지정'?1:b==='미지정'?-1:a.localeCompare(b,'ko'));
+  const wrap = document.getElementById('attendeeGroupList');
+  if (!sorted.length) { wrap.innerHTML = ''; return; }
+
+  wrap.innerHTML = sorted.map(team => `
+    <div class="team-group">
+      <div class="team-group-label">${team}</div>
+      <div class="attendee-tags" data-team="${team}"
+        ondragover="onTagDragOver(event, this)"
+        ondragleave="onTagDragLeave(this)"
+        ondrop="onTagDrop(event, '${team}')">
+        ${groups[team].map(a => `
+          <div class="attendee-tag" draggable="true" data-index="${a.index}"
+            ondragstart="onTagDragStart(event, ${a.index})"
+            ondragend="onTagDragEnd(event)">
+            <span>${a.name}</span>
+            <button onclick="removeAttendee(${a.index})" title="삭제">×</button>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+
+  // 참석자 2명 이상일 때 드래그 힌트 표시
+  if (attendees.length >= 2 && sorted.length >= 2) {
+    const hint = document.createElement('div');
+    hint.className = 'drag-hint';
+    hint.innerHTML = '↕ 이름을 드래그해서 팀 이동';
+    wrap.appendChild(hint);
+  }
+}
+
+// ── 드래그앤드롭 ───────────────────────────────────
+let dragIndex = -1;
+
+function onTagDragStart(e, index) {
+  dragIndex = index;
+  e.dataTransfer.effectAllowed = 'move';
+  // 살짝 딜레이 후 dragging 클래스 (즉시 적용하면 ghost 이미지도 영향받음)
+  setTimeout(() => e.target.classList.add('dragging'), 0);
+}
+
+function onTagDragEnd(e) {
+  e.target.classList.remove('dragging');
+  document.querySelectorAll('.attendee-tags').forEach(el => el.classList.remove('drag-over'));
+  dragIndex = -1;
+}
+
+function onTagDragOver(e, el) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  // 자기 팀이면 하이라이트 안 함
+  if (dragIndex >= 0 && attendees[dragIndex]?.team === el.dataset.team) return;
+  el.classList.add('drag-over');
+}
+
+function onTagDragLeave(el) {
+  el.classList.remove('drag-over');
+}
+
+function onTagDrop(e, targetTeam) {
+  e.preventDefault();
+  document.querySelectorAll('.attendee-tags').forEach(el => el.classList.remove('drag-over'));
+  if (dragIndex < 0) return;
+  const fromTeam = attendees[dragIndex].team;
+  if (fromTeam === targetTeam) return;
+  const name = attendees[dragIndex].name;
+  attendees[dragIndex].team = targetTeam;
+  renderAttendees();
+  saveToLocal();
+  showToast(`${name}을(를) ${targetTeam}으로 이동했어요`);
+}
+function getAttendeeNames() {
+  return attendees.map(a => a.name);
+}
+
+// ── 녹취록 탭 ──────────────────────────────────────
+function switchTranscriptTab(id, btn) {
+  document.querySelectorAll('.transcript-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.transcript-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('panel-' + id).classList.add('active');
+}
+function updateCharCount() {
+  const len = document.getElementById('transcript').innerText.length;
+  document.getElementById('charCount').textContent = len.toLocaleString() + '자';
+}
+function getTranscriptText() {
+  const activeTab = document.querySelector('.transcript-tab.active').textContent;
+  if (activeTab.includes('음성')) {
+    return document.getElementById('voiceResultText').innerText.trim();
+  }
+  return document.getElementById('transcript').innerText.trim();
+}
+
+// ── 음성 파일 처리 ──────────────────────────────────
+function onDragOver(e) { e.preventDefault(); document.getElementById('voiceDropArea').classList.add('dragover'); }
+function onDragLeave(e) { document.getElementById('voiceDropArea').classList.remove('dragover'); }
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('voiceDropArea').classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) processVoiceFile(file);
+}
+function handleVoiceFile(e) {
+  const file = e.target.files[0];
+  if (file) processVoiceFile(file);
+}
+function clearVoiceFile() {
+  document.getElementById('voiceFileInput').value = '';
+  document.getElementById('voiceFileInfo').style.display = 'none';
+  document.getElementById('voiceResultWrap').style.display = 'none';
+  currentVoiceText = '';
+}
+
+async function processVoiceFile(file) {
+  // 파일 정보 표시
+  const infoEl = document.getElementById('voiceFileInfo');
+  document.getElementById('voiceFileName').textContent = `${file.name} (${(file.size/1024/1024).toFixed(1)}MB)`;
+  infoEl.style.display = 'flex';
+  document.getElementById('voiceResultWrap').style.display = 'none';
+
+  // 변환 시작
+  const convEl = document.getElementById('voiceConverting');
+  convEl.style.display = 'flex';
+  document.getElementById('voiceConvertMsg').textContent = '음성을 텍스트로 변환하는 중...';
+
+  try {
+    // 브라우저 Web Speech API (실시간 마이크) 는 파일 지원 안 함
+    // → Claude API에 오디오 파일 base64로 보내서 STT 처리
+    const base64 = await fileToBase64(file);
+    const mimeType = file.type || 'audio/mpeg';
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: '당신은 음성 녹취록 전사 전문가입니다. 오디오 내용을 정확하게 텍스트로 변환하세요. 화자가 구분되면 "화자명: 내용" 형식으로 작성하세요. 텍스트만 반환하세요.',
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: '이 음성 파일의 내용을 텍스트로 변환해주세요. 화자가 여러 명이면 구분해서 작성해주세요.' },
+            { type: 'document', source: { type: 'base64', media_type: mimeType, data: base64 } }
+          ]
+        }]
+      })
+    });
+
+    if (!res.ok) throw new Error('API 오류');
+    const data = await res.json();
+    const text = data.content.filter(c=>c.type==='text').map(c=>c.text).join('').trim();
+
+    currentVoiceText = text;
+    document.getElementById('voiceResultText').innerText = text;
+    document.getElementById('voiceResultWrap').style.display = 'block';
+    showToast('✦ 변환 완료! 내용을 확인하고 수정해주세요');
+
+  } catch(e) {
+    // Claude API가 오디오 파일 직접 지원이 제한적일 수 있으므로
+    // fallback: 사용자에게 안내 + 텍스트 직접 입력 유도
+    document.getElementById('voiceResultText').innerText = '';
+    document.getElementById('voiceResultWrap').style.display = 'block';
+    document.getElementById('voiceResultText').setAttribute('data-placeholder', '변환에 실패했어요. 직접 입력 탭에서 녹취 내용을 붙여넣어 주세요.');
+    showToast('변환에 실패했어요. 직접 입력 탭을 이용해주세요.');
+  } finally {
+    convEl.style.display = 'none';
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ── 섹션 토글 ──────────────────────────────────────
+function toggleSection(id) {
+  const body = document.getElementById('body-' + id);
+  const toggle = document.getElementById('toggle-' + id);
+  const isOpen = toggle.classList.contains('open');
+  toggle.classList.toggle('open', !isOpen);
+  body.style.display = isOpen ? 'none' : 'block';
+}
+
+// ── D-day 계산 ─────────────────────────────────────
+function setDue(section, index, val) {
+  minutesData[section][index].due = val;
+}
+function getDdayDiff(dateStr) {
+  if (!dateStr || dateStr === 'tbd') return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const due = new Date(dateStr); due.setHours(0,0,0,0);
+  if (isNaN(due.getTime())) return null;  // Invalid Date 방어
+  return Math.round((due - today) / (1000 * 60 * 60 * 24));
+}
+function getDdayText(dateStr) {
+  const diff = getDdayDiff(dateStr);
+  if (diff === null) return '';
+  if (diff === 0) return 'D-Day';
+  if (diff > 0)   return `D-${diff}`;
+  return `D+${Math.abs(diff)}`;
+}
+function getDdayClass(dateStr) {
+  const diff = getDdayDiff(dateStr);
+  if (diff === null) return 'dday-badge';
+  if (diff < 0)  return 'dday-badge dday-over';
+  if (diff === 0) return 'dday-badge dday-today';
+  if (diff <= 3)  return 'dday-badge dday-soon';
+  return 'dday-badge dday-normal';
+}
+
+// ── TO-DO 정렬 ────────────────────────────────────
+let todoSortMode = 'date'; // 'date' | 'priority'
+
+function setTodoSort(mode) {
+  todoSortMode = mode;
+  document.getElementById('sort-btn-date').classList.toggle('active', mode === 'date');
+  document.getElementById('sort-btn-priority').classList.toggle('active', mode === 'priority');
+  renderSection('todo');
+}
+
+// 담당자 수 계산 (참석자 전체 + 직접입력 고려)
+function calcAssigneeWeight(assignees) {
+  const attendeeNames = getAttendeeNames();
+  const hasAll = assignees.includes('참석자 전체') || assignees.includes('전체');
+  const extras = assignees.filter(a => !attendeeNames.includes(a) && a !== '참석자 전체' && a !== '전체');
+  // 참석자 전체면 전체 인원 수, 아니면 개인 수
+  const base = hasAll ? attendeeNames.length : assignees.filter(a => attendeeNames.includes(a)).length;
+  return base + extras.length;
+}
+
+const PRIORITY_ORDER = { high: 0, mid: 1, low: 2 };
+
+function compareTodo(a, b) {
+  // 날짜 비교 — 미정(tbd 또는 빈값)은 항상 최하위
+  const dateVal = (due) => {
+    if (!due || due === 'tbd') return '9999-99-99';
+    return due;
+  };
+  // 우선순위 비교
+  const prioVal = (p) => PRIORITY_ORDER[p] ?? 1;
+  // 참석자 수 (많은 순 = 오름차순 비교 시 큰 게 앞)
+  const weightA = calcAssigneeWeight(a.assignees || []);
+  const weightB = calcAssigneeWeight(b.assignees || []);
+
+  if (todoSortMode === 'date') {
+    // 1. 날짜 빠른 순
+    const dA = dateVal(a.due), dB = dateVal(b.due);
+    if (dA !== dB) return dA < dB ? -1 : 1;
+    // 2. 우선순위 높은 순
+    if (prioVal(a.priority) !== prioVal(b.priority)) return prioVal(a.priority) - prioVal(b.priority);
+    // 3. 참석자 많은 순
+    if (weightA !== weightB) return weightB - weightA;
+    // 4. 가나다순 (ㄱ이 앞)
+    return (a.content || '').localeCompare(b.content || '', 'ko');
+  } else {
+    // priority mode
+    // 1. 우선순위 높은 순
+    if (prioVal(a.priority) !== prioVal(b.priority)) return prioVal(a.priority) - prioVal(b.priority);
+    // 2. 날짜 빠른 순 (미정 최하위)
+    const dA = dateVal(a.due), dB = dateVal(b.due);
+    if (dA !== dB) return dA < dB ? -1 : 1;
+    // 3. 참석자 많은 순
+    if (weightA !== weightB) return weightB - weightA;
+    // 4. 가나다순
+    return (a.content || '').localeCompare(b.content || '', 'ko');
+  }
+}
+
+// ── 담당자가 전원인지 확인 ─────────────────────────
+function isAllAttendees(assignees) {
+  const names = getAttendeeNames();
+  if (!names.length || !assignees.length) return false;
+  return names.every(n => assignees.includes(n)) || assignees.includes('참석자 전체') || assignees.includes('전체');
+}
+function clearAllFlag(section, index) {
+  // 참석자 전체 칩만 제거, 기타는 유지
+  minutesData[section][index].assignees = minutesData[section][index].assignees
+    .filter(a => a !== '참석자 전체' && a !== '전체');
+  renderSection(section);
+  updatePersonView();
+}
+function clearAllAssignees(section, index) {
+  minutesData[section][index].assignees = [];
+  renderSection(section);
+  updatePersonView();
+}
+
+// ── 항목 렌더링 ────────────────────────────────────
+function renderItem(section, item, index) {
+  const isTodo = section === 'todo';
+  const names = getAttendeeNames();
+  const allOptions = [...names, '참석자 전체', '기타(직접입력)'].map(n => `<option value="${n}">${n}</option>`).join('');
+
+  const prioritySelect = isTodo ? `
+    <select class="priority-select p-${item.priority||'mid'}"
+      onchange="updatePriority('${section}',${index},this)">
+      <option value="high" ${item.priority==='high'?'selected':''}>🔴 높음</option>
+      <option value="mid" ${item.priority==='mid'||!item.priority?'selected':''}>🟡 중간</option>
+      <option value="low" ${item.priority==='low'?'selected':''}>🔵 낮음</option>
+    </select>` : '';
+
+  const dueInput = isTodo ? `
+    <div style="display:flex;align-items:center;gap:5px">
+      ${item.due === 'tbd'
+        ? `<span class="dday-badge dday-tbd">
+             📅 미정
+             <span class="dday-tbd-x" onclick="setDue('${section}',${index},'');renderSection('${section}')">×</span>
+           </span>`
+        : `<input type="date" class="due-input" value="${item.due||''}"
+             onchange="minutesData['${section}'][${index}].due=this.value;renderSection('${section}')">
+           ${item.due
+             ? `<span class="${getDdayClass(item.due)}">${getDdayText(item.due)}</span>
+                <span class="dday-tbd-x" style="color:var(--text3)" onclick="setDue('${section}',${index},'');renderSection('${section}')" title="날짜 초기화">×</span>`
+             : `<button class="due-tbd-btn" onclick="setDue('${section}',${index},'tbd');renderSection('${section}')">미정</button>`
+           }`
+      }
+    </div>` : '';
+
+  // 담당자 칩 렌더링
+  // 규칙: 참석자 전체 + 기타는 공존 / 참석자 전체만 → 단일 칩 / 개인들만 → 개별 칩
+  const assignees = item.assignees || [];
+  const hasAll = assignees.includes('참석자 전체') || assignees.includes('전체');
+  const extraAssignees = assignees.filter(a => a !== '참석자 전체' && a !== '전체' && !getAttendeeNames().includes(a));
+  const personalAssignees = assignees.filter(a => a !== '참석자 전체' && a !== '전체' && getAttendeeNames().includes(a));
+
+  let chipsHTML = '';
+  if (hasAll) {
+    chipsHTML += `<span class="asgn-chip" style="background:var(--accent);color:white;border-color:var(--accent)">👥 참석자 전체<span class="rm" style="color:rgba(255,255,255,.7)" onclick="clearAllFlag('${section}',${index})">×</span></span>`;
+  } else {
+    chipsHTML += personalAssignees.map(a => {
+      const ai = assignees.indexOf(a);
+      return `<span class="asgn-chip">👤 ${a}<span class="rm" onclick="removeAssignee('${section}',${index},${ai})">×</span></span>`;
+    }).join('');
+  }
+  // 기타(직접입력)는 항상 별도 표시
+  chipsHTML += extraAssignees.map(a => {
+    const ai = assignees.indexOf(a);
+    return `<span class="asgn-chip" style="border-color:var(--amber);color:var(--amber)">✎ ${a}<span class="rm" onclick="removeAssignee('${section}',${index},${ai})">×</span></span>`;
+  }).join('');
+
+  return `
+    <div class="item-row">
+      <div class="item-left">
+        <div class="item-content" contenteditable="true" data-placeholder="내용 입력"
+          onblur="minutesData['${section}'][${index}].content=this.innerText.trim()"
+        >${item.content}</div>
+        ${isTodo ? `<div class="item-meta">${prioritySelect}${dueInput}</div>` : ''}
+        <div class="item-meta">
+          <select class="assignee-select" onchange="addAssignee('${section}',${index},this)">
+            <option value="">👤 담당자 추가</option>${allOptions}
+          </select>
+          <!-- 기타 직접입력 인라인 폼 -->
+          <div class="custom-assignee-wrap" id="custom-${section}-${index}">
+            <input class="custom-assignee-input" placeholder="이름 입력"
+              id="custom-input-${section}-${index}"
+              onkeyup="if(!event.isComposing&&event.key==='Enter')confirmCustomAssignee('${section}',${index})"
+              onkeydown="if(event.key==='Escape')cancelCustomAssignee('${section}',${index})">
+            <button class="custom-assignee-confirm" onclick="confirmCustomAssignee('${section}',${index})">추가</button>
+            <button class="custom-assignee-cancel" onclick="cancelCustomAssignee('${section}',${index})">×</button>
+          </div>
+          <div class="assignee-chips-row">${chipsHTML}</div>
+        </div>
+      </div>
+      <div class="item-actions">
+        <button class="item-action-btn danger" onclick="removeItem('${section}',${index})">✕</button>
+      </div>
+    </div>`;
+}
+
+function renderSection(section) {
+  let items = minutesData[section];
+  // todo는 정렬 적용 (원본 배열은 건드리지 않음)
+  if (section === 'todo') items = [...items].sort(compareTodo);
+  document.getElementById('items-' + section).innerHTML =
+    items.map((item, i) => renderItem(section, item, minutesData[section].indexOf(item))).join('');
+  document.getElementById('count-' + section).textContent = minutesData[section].length;
+}
+
+// ── 항목 조작 ──────────────────────────────────────
+function addItem(section) {
+  const def = section === 'todo'
+    ? {content:'',assignees:[],priority:'mid',due:''}
+    : {content:'',assignees:[]};
+  minutesData[section].push(def);
+  renderSection(section);
+  const els = document.getElementById('items-'+section).querySelectorAll('.item-content');
+  if (els.length) els[els.length-1].focus();
+}
+function removeItem(section, index) {
+  minutesData[section].splice(index, 1);
+  renderSection(section);
+}
+function updatePriority(section, index, sel) {
+  minutesData[section][index].priority = sel.value;
+  sel.className = 'priority-select p-' + sel.value;
+}
+function addAssignee(section, index, sel) {
+  const val = sel.value;
+  sel.value = '';
+  if (!val) return;
+  if (val === '기타(직접입력)') {
+    const wrap = document.getElementById(`custom-${section}-${index}`);
+    if (wrap) {
+      wrap.classList.add('show');
+      document.getElementById(`custom-input-${section}-${index}`)?.focus();
+    }
+    return;
+  }
+  const item = minutesData[section][index];
+  const attendeeNames = getAttendeeNames();
+  const isAllSelected = item.assignees.includes('참석자 전체') || item.assignees.includes('전체');
+
+  if (val === '참석자 전체') {
+    const extras = item.assignees.filter(a => !attendeeNames.includes(a) && a !== '전체' && a !== '참석자 전체');
+    item.assignees = ['참석자 전체', ...extras];
+  } else {
+    if (isAllSelected) {
+      const extras = item.assignees.filter(a => !attendeeNames.includes(a) && a !== '전체' && a !== '참석자 전체');
+      item.assignees = [val, ...extras];
+    } else {
+      if (!item.assignees.includes(val)) item.assignees.push(val);
+      // 참석자 전원이 개별 선택됐으면 자동으로 참석자 전체로 변환
+      autoConvertToAll(section, index);
+      renderSection(section);
+      updatePersonView();
+      return;
+    }
+  }
+  renderSection(section);
+  updatePersonView();
+}
+
+// 참석자 전원이 개별 선택된 경우 → 참석자 전체로 자동 변환
+function autoConvertToAll(section, index) {
+  const item = minutesData[section][index];
+  const attendeeNames = getAttendeeNames();
+  if (!attendeeNames.length) return;
+  const selectedAttendees = item.assignees.filter(a => attendeeNames.includes(a));
+  if (attendeeNames.every(n => selectedAttendees.includes(n))) {
+    // 기타 인원 유지하면서 참석자 전체로 변환
+    const extras = item.assignees.filter(a => !attendeeNames.includes(a) && a !== '전체' && a !== '참석자 전체');
+    item.assignees = ['참석자 전체', ...extras];
+  }
+}
+
+function confirmCustomAssignee(section, index) {
+  const input = document.getElementById(`custom-input-${section}-${index}`);
+  const val = input?.value.trim();
+  if (!val) { cancelCustomAssignee(section, index); return; }
+  const item = minutesData[section][index];
+  if (!item.assignees.includes(val)) item.assignees.push(val);
+  // 기타 입력은 참석자 전체 변환 대상 아님 — autoConvert 호출 안 함
+  renderSection(section);
+  updatePersonView();
+}
+function cancelCustomAssignee(section, index) {
+  const wrap = document.getElementById(`custom-${section}-${index}`);
+  if (wrap) { wrap.classList.remove('show'); }
+  const input = document.getElementById(`custom-input-${section}-${index}`);
+  if (input) input.value = '';
+}
+function clearAllAssignees(section, index) {
+  minutesData[section][index].assignees = [];
+  renderSection(section);
+  updatePersonView();
+}
+function removeAssignee(section, index, ai) {
+  minutesData[section][index].assignees.splice(ai, 1);
+  renderSection(section);
+  updatePersonView();
+}
+
+// ── 참석자별 뷰 ────────────────────────────────────
+let personViewOpen = false;
+
+function togglePersonView() {
+  personViewOpen = !personViewOpen;
+  const view = document.getElementById('personView');
+  const toggle = document.getElementById('personViewToggle');
+  view.style.display = personViewOpen ? 'block' : 'none';
+  toggle.classList.toggle('open', personViewOpen);
+  if (personViewOpen) updatePersonView();
+}
+
+function updatePersonView() {
+  if (!personViewOpen) return;
+  const grid = document.getElementById('personViewGrid');
+  const names = getAttendeeNames();
+  const targets = names.length ? names : ['전체'];
+  const avatarColors = ['#1A1814','#2D6A4F','#1A3A6B','#7C4A0A','#7C1A1A','#4A1A7C'];
+
+  // 모든 항목에서 담당자 목록 수집 → 참석자 아닌 사람 추출
+  const allAssignees = new Set();
+  ['confirmed','todo','pending'].forEach(sec =>
+    minutesData[sec].forEach(item =>
+      (item.assignees||[]).forEach(a => {
+        if (a !== '전체') allAssignees.add(a);
+      })
+    )
+  );
+  const extraNames = [...allAssignees].filter(a => !names.includes(a));
+
+  const getItems = (name, section, label, dotColor, typeBg, typeColor, isExtra) =>
+    minutesData[section]
+      .filter(item => {
+        const a = item.assignees || [];
+        if (isExtra) {
+          // 직접입력 인원은 본인 이름이 명시된 항목만
+          return a.includes(name);
+        }
+        return a.includes(name) || a.includes('전체') || isAllAttendees(a);
+      })
+      .map(item => ({ content: item.content, label, dotColor, typeBg, typeColor,
+        priority: item.priority, due: item.due }));
+
+  const renderCard = (name, ni, colorOverride, teamOverride, isExtra) => {
+    const color = colorOverride || avatarColors[ni % avatarColors.length];
+    const initial = name.charAt(0);
+    const teamInfo = attendees.find(a => a.name === name);
+    const team = teamOverride !== undefined ? teamOverride : (teamInfo?.team || '');
+
+    const confirmed = getItems(name, 'confirmed','확정','#1A5C3A','#EAF5EF','#1A5C3A', isExtra);
+    const todos     = getItems(name, 'todo','TO-DO','#7C4A0A','#FEF5E7','#7C4A0A', isExtra);
+    const pending   = getItems(name, 'pending','논의','#1A3A6B','#EEF3FC','#1A3A6B', isExtra);
+    const allItems  = [...confirmed, ...todos, ...pending];
+
+    const itemsHTML = allItems.length
+      ? allItems.map(it => `
+          <div class="person-item">
+            <div class="person-item-dot" style="background:${it.dotColor}"></div>
+            <span class="person-item-text">${it.content}</span>
+            <span class="person-item-type" style="background:${it.typeBg};color:${it.typeColor}">${it.label}</span>
+          </div>`).join('')
+      : `<div class="person-empty">배정된 항목 없음</div>`;
+
+    return `
+      <div class="person-card">
+        <div class="person-card-header">
+          <div class="person-avatar" style="background:${color}">${initial}</div>
+          <div>
+            <div class="person-name">${name}</div>
+            ${team ? `<div class="person-team">${team}</div>` : ''}
+            ${isExtra ? `<div class="person-team" style="color:var(--amber)">참석자 외</div>` : ''}
+          </div>
+          <span style="margin-left:auto;font-size:11px;color:var(--text3)">${allItems.length}건</span>
+        </div>
+        <div class="person-card-body">${itemsHTML}</div>
+      </div>`;
+  };
+
+  // 참석자 카드
+  let html = targets.map((name, ni) => renderCard(name, ni, null, undefined, false)).join('');
+
+  // 기타(직접입력) 카드
+  if (extraNames.length) {
+    html += `
+      <div style="grid-column:1/-1;margin-top:4px;margin-bottom:2px">
+        <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);display:flex;align-items:center;gap:6px">
+          <span>기타 (직접 입력)</span>
+          <span style="flex:1;height:1px;background:var(--amber-bg)"></span>
+        </div>
+      </div>`;
+    html += extraNames.map((name, ni) => renderCard(name, ni, '#7C4A0A', '', true)).join('');
+  }
+
+  grid.innerHTML = html;
+}
+
+// ── 결과 헤더 ──────────────────────────────────────
+function renderHeader() {
+  const title = document.getElementById('meetingTitle').value || '회의록';
+  const date = document.getElementById('meetingDate').value;
+  const place = document.getElementById('meetingPlace').value;
+  const agenda = getSelectedAgendas();
+  const dateStr = date ? new Date(date).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'}) : '-';
+
+  // 팀별 그룹핑
+  const groups = {};
+  attendees.forEach(a => {
+    if (!groups[a.team]) groups[a.team] = [];
+    groups[a.team].push(a.name);
+  });
+  const sorted = Object.keys(groups).sort((a,b) => a==='미지정'?1:b==='미지정'?-1:a.localeCompare(b,'ko'));
+  const attendeeHTML = sorted.length
+    ? sorted.map(team => `
+        <div class="attendee-result-group">
+          <div class="attendee-result-team">${team}</div>
+          <div class="attendee-result-chips">
+            ${groups[team].map(n=>`<span class="attendee-chip-result">${n}</span>`).join('')}
+          </div>
+        </div>`).join('')
+    : '<span style="font-size:13px;color:var(--text3)">참석자 없음</span>';
+
+  document.getElementById('resultHeader').innerHTML = `
+    <div class="result-title">${title}</div>
+    <div class="result-meta-grid">
+      <div class="meta-item"><div class="meta-item-label">날짜</div><div class="meta-item-value">${dateStr}</div></div>
+      <div class="meta-item"><div class="meta-item-label">장소</div><div class="meta-item-value">${place||'-'}</div></div>
+      <div class="meta-item" style="grid-column:span 2"><div class="meta-item-label">아젠다</div><div class="meta-item-value">${agenda||'-'}</div></div>
+    </div>
+    <div class="meta-item-label" style="margin-bottom:8px">참석자</div>
+    ${attendeeHTML}`;
+}
+
+// ── AI 생성 ────────────────────────────────────────
+async function generate() {
+  const transcript = getTranscriptText();
+  if (!transcript) { showToast('녹취록을 입력해주세요'); return; }
+
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('resultArea').style.display = 'none';
+  document.getElementById('loadingArea').style.display = 'flex';
+  document.getElementById('generateBtn').disabled = true;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: '회의록 작성 전문가입니다. 녹취록을 분석해 JSON으로만 반환하세요. 마크다운, 코드블록, 설명 없이 JSON만 반환하세요.',
+        messages: [{
+          role: 'user',
+          content: `회의 제목: ${document.getElementById('meetingTitle').value||'회의'}
+아젠다: ${getSelectedAgendas()||'-'}
+참석자: ${getAttendeeNames().join(', ')||'미지정'}
+
+녹취록:
+${transcript}
+
+아래 JSON으로 반환:
+{
+  "confirmed":[{"content":"확정 내용","assignees":[]}],
+  "todo":[{"content":"할 일","assignees":[],"priority":"high","due":""}],
+  "pending":[{"content":"논의 필요 내용","assignees":[]}]
+}
+규칙: confirmed=결정사항, todo=액션아이템(priority: high/mid/low), pending=미결사항. 각 1개 이상. JSON만 반환.`
+        }]
+      })
+    });
+
+    if (!res.ok) throw new Error(`API 오류 ${res.status}`);
+    const data = await res.json();
+    const text = data.content.filter(c=>c.type==='text').map(c=>c.text).join('');
+    const parsed = JSON.parse(text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim());
+
+    minutesData.confirmed = (parsed.confirmed||[]).map(i=>({content:i.content,assignees:i.assignees||[]}));
+    minutesData.todo = (parsed.todo||[]).map(i=>({
+      content: i.content,
+      assignees: i.assignees||[],
+      priority: i.priority||'mid',
+      due: /^\d{4}-\d{2}-\d{2}$/.test(i.due||'') ? i.due : ''  // 유효한 날짜 형식만 허용
+    }));
+    minutesData.pending = (parsed.pending||[]).map(i=>({content:i.content,assignees:i.assignees||[]}));
+
+    // AI 결과에서 참석자 전원 포함된 항목 자동 변환
+    ['confirmed','todo','pending'].forEach(sec =>
+      minutesData[sec].forEach((_, idx) => autoConvertToAll(sec, idx))
+    );
+
+    renderHeader();
+    renderSection('confirmed');
+    renderSection('todo');
+    renderSection('pending');
+    updatePersonView();
+
+    document.getElementById('loadingArea').style.display = 'none';
+    document.getElementById('resultArea').style.display = 'block';
+    showToast('✦ 회의록이 생성됐어요');
+
+  } catch(e) {
+    document.getElementById('loadingArea').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'flex';
+    showToast('오류가 발생했어요. 다시 시도해주세요.');
+  } finally {
+    document.getElementById('generateBtn').disabled = false;
+  }
+}
+
+// ── 복사 / 다운로드 ────────────────────────────────
+function buildText() {
+  const title = document.getElementById('meetingTitle').value||'회의록';
+  const date = document.getElementById('meetingDate').value;
+  const place = document.getElementById('meetingPlace').value;
+  const agenda = getSelectedAgendas();
+  const dateStr = date ? new Date(date).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'}) : '-';
+  let t = `${title}\n${'='.repeat(40)}\n날짜: ${dateStr}\n장소: ${place||'-'}\n아젠다: ${agenda||'-'}\n`;
+  const groups = {};
+  attendees.forEach(a=>{ if(!groups[a.team])groups[a.team]=[]; groups[a.team].push(a.name); });
+  Object.keys(groups).sort().forEach(team=>{ t+=`참석자(${team}): ${groups[team].join(', ')}\n`; });
+  t+='\n';
+  const fmt=(items,label)=>{
+    t+=`[ ${label} ]\n${'-'.repeat(30)}\n`;
+    if(!items.length){t+='없음\n\n';return;}
+    items.forEach((item,i)=>{
+      t+=`${i+1}. ${item.content}\n`;
+      if(item.assignees?.length)t+=`   담당: ${item.assignees.join(', ')}\n`;
+      if(item.priority)t+=`   우선순위: ${item.priority==='high'?'높음':item.priority==='mid'?'중간':'낮음'}\n`;
+      if(item.due)t+=`   마감일: ${item.due}\n`;
+    });
+    t+='\n';
+  };
+  fmt(minutesData.confirmed,'확정된 사항');
+  fmt(minutesData.todo,'해야할 사항 (TO-DO)');
+  fmt(minutesData.pending,'추가 논의 필요');
+  return t;
+}
+function copyMinutes(){navigator.clipboard.writeText(buildText()).then(()=>showToast('📋 복사됐어요')).catch(()=>showToast('복사 실패'))}
+function downloadMinutes(){
+  const title=document.getElementById('meetingTitle').value||'회의록';
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buildText()],{type:'text/plain;charset=utf-8'}));
+  a.download=`${title}.txt`;a.click();showToast('⬇ 다운로드 완료');
+}
+
+// ── 토스트 ─────────────────────────────────────────
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2400);
+}
+</script>
+</body>
+</html>
