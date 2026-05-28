@@ -411,7 +411,13 @@ header{background:var(--accent);padding:0 32px;height:52px;display:flex;align-it
     <div class="logo-dot"></div>
     <span class="logo-wordmark">Minutes</span>
   </div>
-  <span class="header-badge">AI 회의록 생성기</span>
+  <div style="display:flex;align-items:center;gap:10px">
+    <button id="apiKeyBtn" onclick="showApiKeyModal()"
+      style="padding:5px 12px;border-radius:20px;border:none;font-family:'Pretendard',sans-serif;font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;background:rgba(255,123,114,.15);color:#FF7B72">
+      🔑 API 키 설정
+    </button>
+    <span class="header-badge">AI 회의록 생성기</span>
+  </div>
 </header>
 
 <div class="app-wrap">
@@ -637,6 +643,27 @@ header{background:var(--accent);padding:0 32px;height:52px;display:flex;align-it
   </div>
 </div>
 
+<!-- API 키 모달 -->
+<div id="apiKeyModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:var(--surface);border-radius:16px;padding:32px;width:440px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.2)">
+    <div style="font-family:'Instrument Serif',serif;font-size:22px;margin-bottom:6px;color:var(--text)">Gemini API 키 설정</div>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:20px;line-height:1.6">회의록 생성을 위해 Gemini API 키가 필요해요.<br>키는 이 기기에만 저장되며 외부로 전송되지 않아요.</p>
+    <div style="margin-bottom:16px">
+      <label style="font-size:12px;font-weight:500;color:var(--text2);display:block;margin-bottom:6px">API 키</label>
+      <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off"
+        style="width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:8px;font-family:'Pretendard',sans-serif;font-size:13px;outline:none;background:var(--bg)"
+        onkeyup="if(!event.isComposing&&event.key==='Enter')saveApiKey()">
+    </div>
+    <div style="display:flex;gap:8px">
+      <button onclick="saveApiKey()" style="flex:1;padding:11px;background:var(--accent);color:white;border:none;border-radius:8px;font-family:'Pretendard',sans-serif;font-size:14px;font-weight:500;cursor:pointer">저장하기</button>
+      <button onclick="document.getElementById('apiKeyModal').style.display='none'" style="padding:11px 16px;background:var(--surface2);color:var(--text2);border:1px solid var(--border);border-radius:8px;font-family:'Pretendard',sans-serif;font-size:14px;cursor:pointer">취소</button>
+    </div>
+    <p style="font-size:11px;color:var(--text3);margin-top:14px;text-align:center">
+      키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--blue)">aistudio.google.com/apikey</a>
+    </p>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -685,6 +712,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('transcript')?.addEventListener('input', scheduleSave);
   document.getElementById('agendaChips')?.addEventListener('click', scheduleSave);
+
+  // API 키 상태 업데이트
+  updateApiKeyStatus();
 
   // localStorage 데이터 있으면 복원
   const raw = localStorage.getItem(SAVE_KEY);
@@ -986,31 +1016,31 @@ async function processVoiceFile(file) {
   document.getElementById('voiceConvertMsg').textContent = '음성을 텍스트로 변환하는 중...';
 
   try {
-    // 브라우저 Web Speech API (실시간 마이크) 는 파일 지원 안 함
-    // → Claude API에 오디오 파일 base64로 보내서 STT 처리
+    const apiKey = localStorage.getItem('gemini_api_key');
+    if (!apiKey) { showApiKeyModal(); convEl.style.display = 'none'; return; }
+
     const base64 = await fileToBase64(file);
     const mimeType = file.type || 'audio/mpeg';
 
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 1000,
-        system: '당신은 음성 녹취록 전사 전문가입니다. 오디오 내용을 정확하게 텍스트로 변환하세요. 화자가 구분되면 "화자명: 내용" 형식으로 작성하세요. 텍스트만 반환하세요.',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text', text: '이 음성 파일의 내용을 텍스트로 변환해주세요. 화자가 여러 명이면 구분해서 작성해주세요.' },
-            { type: 'document', source: { type: 'base64', media_type: mimeType, data: base64 } }
-          ]
-        }]
-      })
-    });
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: '이 음성 파일의 내용을 텍스트로 전사해주세요. 화자가 여러 명이면 "화자명: 내용" 형식으로 구분해서 작성하세요. 텍스트만 반환하세요.' },
+              { inline_data: { mime_type: mimeType, data: base64 } }
+            ]
+          }]
+        })
+      }
+    );
 
     if (!res.ok) throw new Error('API 오류');
     const data = await res.json();
-    const text = data.content.filter(c=>c.type==='text').map(c=>c.text).join('').trim();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
 
     currentVoiceText = text;
     document.getElementById('voiceResultText').innerText = text;
@@ -1473,22 +1503,18 @@ async function generate() {
   const transcript = getTranscriptText();
   if (!transcript) { showToast('녹취록을 입력해주세요'); return; }
 
+  const apiKey = localStorage.getItem('gemini_api_key');
+  if (!apiKey) { showApiKeyModal(); return; }
+
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('resultArea').style.display = 'none';
   document.getElementById('loadingArea').style.display = 'flex';
   document.getElementById('generateBtn').disabled = true;
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 1000,
-        system: '회의록 작성 전문가입니다. 녹취록을 분석해 JSON으로만 반환하세요. 마크다운, 코드블록, 설명 없이 JSON만 반환하세요.',
-        messages: [{
-          role: 'user',
-          content: `회의 제목: ${document.getElementById('meetingTitle').value||'회의'}
+    const prompt = `당신은 회의록 작성 전문가입니다. 녹취록을 분석해 JSON으로만 반환하세요. 마크다운, 코드블록, 설명 없이 JSON만 반환하세요.
+
+회의 제목: ${document.getElementById('meetingTitle').value||'회의'}
 아젠다: ${getSelectedAgendas()||'-'}
 참석자: ${getAttendeeNames().join(', ')||'미지정'}
 
@@ -1501,14 +1527,31 @@ ${transcript}
   "todo":[{"content":"할 일","assignees":[],"priority":"high","due":""}],
   "pending":[{"content":"논의 필요 내용","assignees":[]}]
 }
-규칙: confirmed=결정사항, todo=액션아이템(priority: high/mid/low), pending=미결사항. 각 1개 이상. JSON만 반환.`
-        }]
-      })
-    });
+규칙: confirmed=결정사항, todo=액션아이템(priority: high/mid/low), pending=미결사항. 각 1개 이상. JSON만 반환.`;
 
-    if (!res.ok) throw new Error(`API 오류 ${res.status}`);
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.3 }
+        })
+      }
+    );
+
+    if (!res.ok) {
+      const err = await res.json();
+      if (res.status === 400 || res.status === 403) {
+        showToast('API 키가 올바르지 않아요. 키를 다시 확인해주세요.');
+        showApiKeyModal(); return;
+      }
+      throw new Error(`API 오류 ${res.status}`);
+    }
+
     const data = await res.json();
-    const text = data.content.filter(c=>c.type==='text').map(c=>c.text).join('');
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const parsed = JSON.parse(text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim());
 
     minutesData.confirmed = (parsed.confirmed||[]).map(i=>({content:i.content,assignees:i.assignees||[]}));
@@ -1516,11 +1559,10 @@ ${transcript}
       content: i.content,
       assignees: i.assignees||[],
       priority: i.priority||'mid',
-      due: /^\d{4}-\d{2}-\d{2}$/.test(i.due||'') ? i.due : ''  // 유효한 날짜 형식만 허용
+      due: /^\d{4}-\d{2}-\d{2}$/.test(i.due||'') ? i.due : ''
     }));
     minutesData.pending = (parsed.pending||[]).map(i=>({content:i.content,assignees:i.assignees||[]}));
 
-    // AI 결과에서 참석자 전원 포함된 항목 자동 변환
     ['confirmed','todo','pending'].forEach(sec =>
       minutesData[sec].forEach((_, idx) => autoConvertToAll(sec, idx))
     );
@@ -1579,6 +1621,37 @@ function downloadMinutes(){
   a.href=URL.createObjectURL(new Blob([buildText()],{type:'text/plain;charset=utf-8'}));
   a.download=`${title}.txt`;a.click();showToast('⬇ 다운로드 완료');
 }
+
+// ── API 키 모달 ────────────────────────────────────
+function showApiKeyModal() {
+  const modal = document.getElementById('apiKeyModal');
+  modal.style.display = 'flex';
+  const existing = localStorage.getItem('gemini_api_key');
+  if (existing) document.getElementById('apiKeyInput').value = existing;
+  setTimeout(() => document.getElementById('apiKeyInput').focus(), 100);
+}
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (!key) { showToast('API 키를 입력해주세요'); return; }
+  localStorage.setItem('gemini_api_key', key);
+  document.getElementById('apiKeyModal').style.display = 'none';
+  showToast('✦ API 키가 저장됐어요. 이제 회의록을 생성해보세요!');
+  // 키 저장 후 헤더 상태 업데이트
+  updateApiKeyStatus();
+}
+function updateApiKeyStatus() {
+  const btn = document.getElementById('apiKeyBtn');
+  if (!btn) return;
+  const hasKey = !!localStorage.getItem('gemini_api_key');
+  btn.textContent = hasKey ? '🔑 API 키 변경' : '🔑 API 키 설정';
+  btn.style.background = hasKey ? 'rgba(63,185,80,.15)' : 'rgba(255,123,114,.15)';
+  btn.style.color = hasKey ? '#3FB950' : '#FF7B72';
+}
+
+// 모달 바깥 클릭 시 닫기
+document.getElementById('apiKeyModal').addEventListener('click', function(e) {
+  if (e.target === this) this.style.display = 'none';
+});
 
 // ── 토스트 ─────────────────────────────────────────
 function showToast(msg){
